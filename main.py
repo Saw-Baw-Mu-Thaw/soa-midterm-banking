@@ -1,0 +1,65 @@
+from fastapi import FastAPI, HTTPException, status
+import repository.Transactions_Repo as Transactions_Repo, repository.Debt_Repo as Debt_Repo, repository.Cust_Repo as Cust_Repo
+from models.input_models import New_Trans_Input, Fail_Trans_Input
+
+app = FastAPI()
+
+@app.get('/')
+def root():
+    return {'msg' : 'This is the banking service'}
+
+@app.get('/banking/payer/{username}')
+def get_customer_by_name(username : str):
+    customer = Cust_Repo.get_cust_info_by_username(username)
+    if customer is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer with username doesn't exist")
+    return customer
+
+@app.get('/banking/receiver/{student_id}')
+def get_customer_by_student_id(student_id : str):
+    customer = Cust_Repo.get_cust_info_by_id(student_id)
+    
+    if customer is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer with student doesn't exist")
+    
+    debt = Debt_Repo.get_debt(customer.customer_id)
+
+    if debt is None:
+        response = {'Customer' : customer.model_dump(), 'Debt' : None}
+    else:
+        response = {'Customer' : customer.model_dump(), 'Debt' : debt.model_dump()}
+
+    return response
+
+@app.post('/banking/transaction/create', status_code=status.HTTP_200_OK)
+def create_new_transaction(input : New_Trans_Input):
+    Transactions_Repo.create_new_transaction(input.payer_id, input.receiver_id, input.debt_id)
+
+@app.get('/banking/transaction/{username}')
+def get_pending_transaction(username : str):
+    transaction = Transactions_Repo.get_pending_transaction(username)
+    if transaction is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f'Transaction started by user {username} not found')
+    return transaction
+
+@app.get('/banking/receiver/check/{student_id}', description = "Check if anyone has started a transaction for receiver")
+def check_pending_transaction(student_id : str):
+    result = Transactions_Repo.check_pending_transaction(student_id)
+    if(result):
+        return {'result' : True}
+    return {'result' : False}
+
+@app.put('/banking/transaction/complete/{transaction_id}')
+def complete_transaction(transaction_id : int):
+    result = Transactions_Repo.complete_transaction(transaction_id)
+
+    if not result:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please check your input")
+    
+@app.post('/banking/transaction/fail/')
+def fail_transaction(input : Fail_Trans_Input):
+    result = Transactions_Repo.fail_transaction(input.transaction_id, input.reason)
+
+    if not result:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please check transaction id")
+    
