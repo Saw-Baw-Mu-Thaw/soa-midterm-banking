@@ -1,6 +1,9 @@
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, status, BackgroundTasks
 import repository.Transactions_Repo as Transactions_Repo, repository.Debt_Repo as Debt_Repo, repository.Cust_Repo as Cust_Repo
 from models.input_models import New_Trans_Input, Fail_Trans_Input
+import time
+
+TRANSACTION_EXPIRE_TIME = 5 * 60
 
 app = FastAPI()
 
@@ -32,8 +35,13 @@ def get_customer_by_student_id(student_id : str):
     return response
 
 @app.post('/banking/transaction/create', status_code=status.HTTP_200_OK)
-def create_new_transaction(input : New_Trans_Input):
-    Transactions_Repo.create_new_transaction(input.payer_id, input.receiver_id, input.debt_id)
+def create_new_transaction(input : New_Trans_Input, backgroundTasks : BackgroundTasks):
+    trans_id = Transactions_Repo.create_new_transaction(input.payer_id, input.receiver_id, input.debt_id)
+    if trans_id == -1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Please check your input')
+    
+    backgroundTasks.add_task(transaction_expiry_timer, trans_id)
+    return {'transaction_id' : trans_id}
 
 @app.get('/banking/transaction/{username}')
 def get_pending_transaction(username : str):
@@ -63,3 +71,13 @@ def fail_transaction(input : Fail_Trans_Input):
     if not result:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please check transaction id")
     
+@app.get('/banking/transactions/all/{username}')
+def get_all_transactions(username : str):
+    transactions = Transactions_Repo.get_all_transaction(username)
+    return transactions
+
+def transaction_expiry_timer(transaction_id : int):
+    # will wait for 50 seconds
+    time.sleep(TRANSACTION_EXPIRE_TIME)
+
+    Transactions_Repo.fail_transaction(transaction_id=transaction_id, reason="Transaction Expired")

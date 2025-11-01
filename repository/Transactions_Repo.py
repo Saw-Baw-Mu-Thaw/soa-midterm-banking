@@ -123,3 +123,22 @@ def fail_transaction(transaction_id : int, reason : str = None):
         return True
     return True 
     
+def get_all_transaction(username : str):
+    # get all transactions where user is a payer or a receiver or both
+    cust = Cust_Repo.get_cust_info_by_username(username)
+    if cust is None:
+        return None
+    
+    session = get_session()
+
+    statement = select(Transactions_DTO).where(
+        (Transactions_DTO.receiver_id == cust.student_id) | (Transactions_DTO.payer_id == cust.customer_id)
+        ).distinct()
+    
+    results = session.exec(statement)
+
+    transactions = results.all()
+
+    session.close()
+
+    return transactions
